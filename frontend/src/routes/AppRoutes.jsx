@@ -1,9 +1,9 @@
 import React from 'react'
 import { Route, BrowserRouter, Routes } from 'react-router-dom'
-import Login from '../screens/Login'
-import Register from '../screens/Register'
-import Home from '../screens/Home'
-import Project from '../screens/Project'
+import Login from '../screen/Login'
+import Register from '../screen/Register'
+import Home from '../screen/Home'
+import Project from '../screen/Project'
 import UserAuth from '../auth/UserAuth'
 
 const AppRoutes = () => {
