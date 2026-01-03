@@ -1,15 +1,70 @@
-import React, { createContext, useContext, useState } from 'react';
+import  { createContext, useContext, useEffect, useState } from "react";
 
+/* -------------------------------------------------------------------------- */
+/* CONTEXT */
+/* -------------------------------------------------------------------------- */
+export const UserContext = createContext(null);
 
-export const UserContext = createContext();
+/* -------------------------------------------------------------------------- */
+/* PROVIDER */
+/* -------------------------------------------------------------------------- */
+export const UserProvider = ({ children }) => {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
 
-export const UserProvider = ({children}) => {
+  /* -------------------------------------------------------------------------- */
+  /* LOAD USER FROM LOCAL STORAGE (ON REFRESH) */
+  /* -------------------------------------------------------------------------- */
+  useEffect(() => {
+    const storedUser = localStorage.getItem("user");
 
-    const [user,setUser] = useState(null);
-    return(
-        <UserContext.Provider value={{user,setUser}}>
-            {children}
-        </UserContext.Provider>
-    )
-}
+    if (storedUser) {
+      setUser(JSON.parse(storedUser));
+    }
+
+    setLoading(false);
+  }, []);
+
+  /* -------------------------------------------------------------------------- */
+  /* LOGIN */
+  /* -------------------------------------------------------------------------- */
+  const login = (userData, token) => {
+    localStorage.setItem("user", JSON.stringify(userData));
+    if (token) {
+      localStorage.setItem("token", token);
+    }
+    setUser(userData);
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* LOGOUT */
+  /* -------------------------------------------------------------------------- */
+  const logout = () => {
+    localStorage.removeItem("user");
+    localStorage.removeItem("token");
+    setUser(null);
+  };
+
+  return (
+    <UserContext.Provider
+      value={{
+        user,
+        setUser,
+        loading,
+        login,
+        logout,
+        isAuthenticated: !!user,
+      }}
+    >
+      {children}
+    </UserContext.Provider>
+  );
+};
+
+/* -------------------------------------------------------------------------- */
+/* CUSTOM HOOK (CLEAN USAGE) */
+/* -------------------------------------------------------------------------- */
+export const useUser = () => {
+  return useContext(UserContext);
+};
 

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import React, { useContext, useState } from 'react';
+import  { useContext, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { UserContext } from "../context/user.context";
 import LoginIllustration from '../assets/Mobile login-rafiki.svg';
@@ -17,7 +17,7 @@ const Login = () => {
     setLoading(true);
     setError("");
 
-    axios.post("http://localhost:5000/users/login", { email, password })
+    axios.post(`${import.meta.env.VITE_API_URL}/users/login`, { email, password })
       .then((res) => {
         localStorage.setItem('token', res.data.token);
         setUser(res.data.user);
@@ -96,7 +96,7 @@ const Login = () => {
           </form>
 
           <p className="text-sm text-center text-gray-600">
-            Don't have an account?
+            Dont have an account?
             <a href="/register" className="text-blue-600 hover:underline ml-1">Sign up</a>
           </p>
         </div>

@@ -1,41 +1,41 @@
-import React, { useContext, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { UserContext } from '../context/user.context'
+// import React, { useEffect } from "react";
+import { Navigate, useLocation } from "react-router-dom";
+import { useUser } from "../context/user.context";
 
 const UserAuth = ({ children }) => {
+  const { loading, isAuthenticated } = useUser();
+  const location = useLocation();
 
-    const { user } = useContext(UserContext)
-    const [ loading, setLoading ] = useState(true)
-    const token = localStorage.getItem('token')
-    const navigate = useNavigate()
-
-
-
-
-    useEffect(() => {
-        if (user) {
-            setLoading(false)
-        }
-
-        if (!token) {
-            navigate('/login')
-        }
-
-        if (!user) {
-            navigate('/login')
-        }
-
-    }, [])
-
-    if (loading) {
-        return <div>Loading...</div>
-    }
-
-
+  /* -------------------------------------------------------------------------- */
+  /* WAIT UNTIL USER IS LOADED */
+  /* -------------------------------------------------------------------------- */
+  if (loading) {
     return (
-        <>
-            {children}</>
-    )
-}
+      <div className="h-screen flex items-center justify-center">
+        <div className="text-lg font-semibold animate-pulse">
+          Checking authentication...
+        </div>
+      </div>
+    );
+  }
 
-export default UserAuth
+  /* -------------------------------------------------------------------------- */
+  /* NOT AUTHENTICATED → REDIRECT TO LOGIN */
+  /* -------------------------------------------------------------------------- */
+  if (!isAuthenticated) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location }}
+      />
+    );
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /* AUTHENTICATED → ALLOW ACCESS */
+  /* -------------------------------------------------------------------------- */
+  return <>{children}</>;
+};
+
+export default UserAuth;

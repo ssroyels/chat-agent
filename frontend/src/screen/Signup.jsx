@@ -1,5 +1,5 @@
 import axios from 'axios';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import signupImage from '../assets/sk.jpg'; // Download and place in /assets
 
@@ -11,7 +11,7 @@ const Signup = () => {
 
   const SubmitHandler = (e) => {
     e.preventDefault();
-    axios.post('http://localhost:5000/users/register', {
+    axios.post(`${import.meta.env.VITE_API_URL}/users/register`, {
       name,
       email,
       password,

@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useContext, useRef } from "react";
+import  { useEffect, useState, useContext, useRef } from "react";
 import axios from "../config/axios";
 import { useLocation } from "react-router-dom";
 import {
@@ -10,29 +10,99 @@ import { UserContext } from "../context/user.context";
 
 const Project = () => {
   const location = useLocation();
-  const [project, setProject] = useState(location.state.project);
+  const { user } = useContext(UserContext);
+
+  const [project, setProject] = useState(location.state?.project || null);
   const [users, setUsers] = useState([]);
+  const [messages, setMessages] = useState([]);
+  const [message, setMessage] = useState("");
+
   const [isSidePanelOpen, setIsSidePanelOpen] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState(new Set());
-  const [message, setMessage] = useState("");
-  const [messages, setMessages] = useState([]);
-  const { user } = useContext(UserContext);
-  const messageBoxRef = useRef(null);
+
   const [fileTree, setFileTree] = useState({});
-  const [currentFile, setCurrentFile] = useState(null);
   const [openFile, setOpenFile] = useState([]);
+  const [currentFile, setCurrentFile] = useState(null);
+
+  const messageBoxRef = useRef(null);
+
+  /* -------------------------------------------------------------------------- */
+  /* INITIAL FILE SETUP (RUN ONCE) */
+  /* -------------------------------------------------------------------------- */
+  useEffect(() => {
+    const initialFiles = {
+      "App.js": {
+        content: `console.log("Hello Project");`,
+      },
+      "package.json": {
+        content: `{ "name": "project", "version": "1.0.0" }`,
+      },
+    };
+
+    setFileTree(initialFiles);
+    setOpenFile(Object.keys(initialFiles));
+    setCurrentFile("App.js");
+  }, []);
+
+  /* -------------------------------------------------------------------------- */
+  /* SOCKET + API */
+  /* -------------------------------------------------------------------------- */
+  useEffect(() => {
+    if (!project?._id) return;
+
+    initializeSocket(project._id);
+
+    const handler = (data) => {
+      setMessages((prev) => [...prev, data]);
+    };
+
+    recieveMessage("project-message", handler);
+
+    axios
+      .get(`/projects/get-project/${project._id}`)
+      .then((res) => setProject(res.data.project))
+      .catch(console.error);
+
+    axios
+      .get("/users/all")
+      .then((res) => setUsers(res.data.users))
+      .catch(console.error);
+
+    return () => {
+      recieveMessage("project-message", null);
+    };
+  }, [project?._id]);
+
+  /* -------------------------------------------------------------------------- */
+  /* AUTO SCROLL */
+  /* -------------------------------------------------------------------------- */
+  useEffect(() => {
+    if (messageBoxRef.current) {
+      messageBoxRef.current.scrollTop =
+        messageBoxRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  /* -------------------------------------------------------------------------- */
+  /* HANDLERS */
+  /* -------------------------------------------------------------------------- */
+  const send = () => {
+    if (!message.trim()) return;
+
+    const msgObj = { sender: user, message };
+    sendMessage("project-message", msgObj);
+    setMessages((prev) => [...prev, msgObj]);
+    setMessage("");
+  };
 
   const handleUserClick = (id) => {
     setSelectedUserIds((prev) => {
-      const newSet = new Set(prev);
-      newSet.has(id) ? newSet.delete(id) : newSet.add(id);
-      return newSet;
+      const s = new Set(prev);
+      s.has(id) ? s.delete(id) : s.add(id);
+      return s;
     });
   };
-  // Dummy file setup
-
-
 
   const addCollaborators = () => {
     axios
@@ -41,251 +111,130 @@ const Project = () => {
         users: Array.from(selectedUserIds),
       })
       .then(() => setIsModalOpen(false))
-      .catch(console.log);
+      .catch(console.error);
   };
 
-  const send = () => {
-    const msgObj = { sender: user, message };
-    sendMessage("project-message", msgObj);
-    setMessages((prev) => [...prev, msgObj]);
-    setMessage("");
-  };
-
-  const parseMessageContent = (msg) => {
-    if (typeof msg === "string") return msg;
-    return (
-      msg?.candidates?.[0]?.content?.parts?.[0]?.text || JSON.stringify(msg)
-    );
-  };
-
-  useEffect(() => {
-    if (!project?._id) return;
-
-    initializeSocket(project._id);
-
-    recieveMessage("project-message", (data) => {
-      setMessages((prev) => [...prev, data]);
-    });
-
-    axios
-      .get(`/projects/get-project/${project._id}`)
-      .then((res) => setProject(res.data.project))
-      .catch(console.log);
-
-    axios
-      .get("/users/all")
-      .then((res) => setUsers(res.data.users))
-      .catch(console.log);
-  }, [project._id]);
-
-  useEffect(() => {
-    setFileTree({
-  "App.js": {
-    content: `const express = require("express");
-const app = express();
-const projectRoutes = require("./routes/project.routes");
-
-app.use(express.json()); // Middleware to parse JSON
-app.use("/projects", projectRoutes); // Mount project routes
-
-const PORT =  5000;
-app.listen(PORT, () => console.log('Server running on port 5000'));
-`,
-  },
-  "package.json": {
-    content: `{
-  "name": "dummy-project",
-  "version": "1.0.0",
-  "scripts": {
-    "start": "react-scripts start",
-    "build": "react-scripts build"
-  },
-  "dependencies": {
-    "react": "^18.0.0",
-    "react-dom": "^18.0.0"
-  }
-}`,
-  },
-});
-
-// Auto open the files in tab
-setOpenFile(["App.js", "package.json"]);
-setCurrentFile("App.js");
-    if (messageBoxRef.current) {
-      messageBoxRef.current.scrollTop = messageBoxRef.current.scrollHeight;
+  const closeTab = (file) => {
+    setOpenFile((prev) => prev.filter((f) => f !== file));
+    if (currentFile === file) {
+      setCurrentFile(openFile[0] || null);
     }
-  }, [messages]);
+  };
 
+  /* -------------------------------------------------------------------------- */
+  /* RENDER */
+  /* -------------------------------------------------------------------------- */
   return (
-    <main className="h-screen w-screen flex flex-col md:flex-row">
-      {/* Left Panel */}
-      <section className="w-full md:min-w-96 md:w-96 bg-slate-300 flex flex-col">
-        <header className="flex justify-between items-center p-4 bg-slate-100">
-          <button className="flex gap-2" onClick={() => setIsModalOpen(true)}>
-            <i className="ri-add-fill mr-1"></i>
-            <span className="text-sm">Add collaborator</span>
+    <main className="h-screen w-screen flex">
+
+      {/* CHAT PANEL */}
+      <section className="w-96 bg-slate-300 flex flex-col">
+        <header className="flex justify-between p-4 bg-slate-100">
+          <button onClick={() => setIsModalOpen(true)}>
+            ➕ Add collaborator
           </button>
-          <button
-            onClick={() => setIsSidePanelOpen(!isSidePanelOpen)}
-            className="p-2"
-          >
-            <i className="ri-group-fill"></i>
+          <button onClick={() => setIsSidePanelOpen(!isSidePanelOpen)}>
+            👥
           </button>
         </header>
-<div className="flex flex-col h-[50vh] md:h-full relative">
-  <div
-    ref={messageBoxRef}
-    className="flex-grow p-2 overflow-y-auto space-y-2 bg-white"
-  >
-    {messages.map((msg, index) => {
-      const isSelf = msg.sender?._id === user._id;
-      return (
+
         <div
-          key={index}
-          className={`p-2 rounded-md max-w-xs ${
-            isSelf ? "ml-auto bg-blue-100" : "mr-auto bg-slate-100"
-          }`}
+          ref={messageBoxRef}
+          className="flex-grow p-2 bg-white overflow-y-auto space-y-2"
         >
-          <small className="text-xs text-gray-500">
-            {msg.sender?.email || "AI"}
-          </small>
-          <p className="text-sm">{parseMessageContent(msg.message)}</p>
-        </div>
-      );
-    })}
-  </div>
-
-  <div className="flex p-2 border-t bg-gray-50">
-    <textarea
-      value={message}
-      onChange={(e) => setMessage(e.target.value)}
-      rows={3}
-      className="flex-grow resize-none  rounded-lg border border-gray-300 bg-gray-100 text-sm focus:outline-none"
-      placeholder="Type your message..."
-    />
-    <button
-      onClick={send}
-      className="ml-2 bg-slate-900 text-white px-8 rounded-lg hover:bg-slate-800"
-    >
-      <i className="ri-send-plane-fill text-xl"></i>
-    </button>
-  </div>
-</div>
-
-
-        {/* Slide-in Side Panel */}
-        <div
-          className={`absolute md:relative z-10 top-0 bg-slate-100 h-full transition-transform ${
-            isSidePanelOpen
-              ? "translate-x-0"
-              : "-translate-x-full md:translate-x-0"
-          } w-3/4 md:w-full shadow-md`}
-        >
-          <header className="flex justify-between items-center p-4 bg-slate-200">
-            <h2 className="text-lg font-semibold">Collaborators</h2>
-            <button
-              onClick={() => setIsSidePanelOpen(false)}
-              className="md:hidden p-1"
-            >
-              <i className="ri-close-fill"></i>
-            </button>
-          </header>
-          <div className="p-2 space-y-2">
-            {project?.users?.map((u) => (
-              <div key={u._id} className="flex items-center gap-2 p-2">
-                <div className="bg-slate-600 text-white rounded-full p-2">
-                  <i className="ri-user-fill"></i>
-                </div>
-                <span className="text-sm">{u.email}</span>
+          {messages.map((msg, i) => {
+            const isSelf = msg.sender?._id === user._id;
+            return (
+              <div
+                key={i}
+                className={`p-2 rounded max-w-xs ${
+                  isSelf
+                    ? "ml-auto bg-blue-100"
+                    : "mr-auto bg-slate-100"
+                }`}
+              >
+                <small className="text-xs">
+                  {msg.sender?.email || "AI"}
+                </small>
+                <p className="text-sm">{msg.message}</p>
               </div>
-            ))}
-          </div>
+            );
+          })}
+        </div>
+
+        <div className="flex p-2 border-t bg-gray-50">
+          <textarea
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && send()}
+            rows={2}
+            className="flex-grow resize-none rounded border p-2"
+            placeholder="Type message..."
+          />
+          <button
+            onClick={send}
+            className="ml-2 bg-slate-900 text-white px-4 rounded"
+          >
+            Send
+          </button>
         </div>
       </section>
 
-      {/* Right Panel */}
-      <section className="flex-grow flex flex-col md:flex-row h-full">
-        {/* File Explorer */}
-        <aside className="bg-slate-200 w-full md:w-64 p-2 overflow-auto">
-          {messages.length > 0 &&
-            messages[messages.length - 1].message?.fileTree &&
-            Object.entries(messages[messages.length - 1].message.fileTree).map(
-              ([filename, data]) => (
-                <div key={filename} className="mb-4">
-                  <strong>{filename}</strong>
-                  <pre className="text-xs bg-slate-100 p-1 rounded">
-                    {data.content}
-                  </pre>
-                </div>
-              )
-            )}
-        </aside>
-
-        {/* Code Editor */}
-        <div className="flex-grow flex flex-col">
-          <div className="flex gap-2 flex-wrap p-2 border-b bg-slate-100">
-            {openFile.map((file, index) => (
+      {/* EDITOR PANEL */}
+      <section className="flex-grow flex flex-col">
+        <div className="flex gap-2 p-2 bg-slate-100 border-b">
+          {openFile.map((file) => (
+            <div key={file} className="flex items-center gap-1">
               <button
-                key={index}
                 onClick={() => setCurrentFile(file)}
-                className="bg-slate-300 p-2 rounded hover:bg-slate-400"
+                className={`px-3 py-1 rounded ${
+                  currentFile === file
+                    ? "bg-blue-600 text-white"
+                    : "bg-slate-300"
+                }`}
               >
                 {file}
               </button>
-            ))}
-            <button
-              className="ml-auto bg-blue-600 text-white px-3 py-1 rounded"
-              onClick={() => {
-                // Save file logic here
-                console.log("Saving", fileTree);
-              }}
-            >
-              Save
-            </button>
-          </div>
-          <div className="flex-grow">
-            {currentFile && fileTree[currentFile] && (
-              <textarea
-                value={fileTree[currentFile].content}
-                onChange={(e) =>
-                  setFileTree({
-                    ...fileTree,
-                    [currentFile]: { content: e.target.value },
-                  })
-                }
-                className="w-full h-full p-4 outline-none bg-white"
-              />
-            )}
-          </div>
+              <button
+                onClick={() => closeTab(file)}
+                className="text-red-600"
+              >
+                ✕
+              </button>
+            </div>
+          ))}
         </div>
+
+        <textarea
+          value={fileTree[currentFile]?.content || ""}
+          onChange={(e) =>
+            setFileTree({
+              ...fileTree,
+              [currentFile]: { content: e.target.value },
+            })
+          }
+          className="flex-grow p-4 outline-none"
+        />
       </section>
 
-      {/* Modal for adding users */}
+      {/* ADD USER MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-20">
-          <div className="bg-white p-6 rounded-lg w-11/12 md:w-96">
-            <header className="flex justify-between mb-4">
-              <h2 className="text-xl font-semibold">Add Collaborators</h2>
-              <button onClick={() => setIsModalOpen(false)}>
-                <i className="ri-close-fill"></i>
-              </button>
-            </header>
-            <div className="space-y-2 max-h-60 overflow-auto">
-              {users.map((u) => (
-                <div
-                  key={u._id}
-                  onClick={() => handleUserClick(u._id)}
-                  className={`cursor-pointer flex items-center gap-2 p-2 rounded ${
-                    selectedUserIds.has(u._id) ? "bg-slate-200" : ""
-                  } hover:bg-slate-100`}
-                >
-                  <div className="bg-slate-600 text-white rounded-full p-2">
-                    <i className="ri-user-fill"></i>
-                  </div>
-                  <span>{u.name}</span>
-                </div>
-              ))}
-            </div>
+        <div className="fixed inset-0 bg-black/40 flex justify-center items-center">
+          <div className="bg-white p-6 rounded w-96">
+            <h2 className="mb-4 text-lg">Add Collaborators</h2>
+            {users.map((u) => (
+              <div
+                key={u._id}
+                onClick={() => handleUserClick(u._id)}
+                className={`p-2 cursor-pointer rounded ${
+                  selectedUserIds.has(u._id)
+                    ? "bg-slate-200"
+                    : "hover:bg-slate-100"
+                }`}
+              >
+                {u.name}
+              </div>
+            ))}
             <button
               onClick={addCollaborators}
               className="mt-4 w-full bg-blue-600 text-white py-2 rounded"
